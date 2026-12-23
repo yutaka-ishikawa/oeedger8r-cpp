@@ -9,6 +9,7 @@
 #include "c_emitter.h"
 #include "h_emitter.h"
 #include "parser.h"
+#include "ptapi_emitter.h"
 
 #ifdef __linux__
 #include <filesystem>
@@ -115,6 +116,7 @@ const char* usage =
     "-Werror                Turn warnings into errors\n"
     "-Werror=<warning>      Turn the specified warning into an error\n"
     "--experimental         Enable experimental features\n"
+    "--ptapi                Emit app_t and app_u for Portable TEE API\n"
     "--help                 Print this help message\n"
     "\n"
     "If neither `--untrusted' nor `--trusted' is specified, generate both.\n";
@@ -124,6 +126,7 @@ int main(int argc, char** argv)
     std::vector<std::string> searchpaths;
     bool use_prefix = false;
     bool header_only = false;
+    bool ptapi = false;
     bool gen_untrusted = false;
     bool gen_trusted = false;
     bool experimental = false;
@@ -159,7 +162,9 @@ int main(int argc, char** argv)
     while (i < argc)
     {
         std::string a = argv[i++];
-        if (a == "--search-path")
+        if (a == "--ptapi")
+            ptapi = true;
+        else if (a == "--search-path")
             searchpaths.push_back(get_dir(i++));
         else if (a == "--use-prefix")
             use_prefix = true;
@@ -254,7 +259,11 @@ int main(int argc, char** argv)
         return -1;
     }
 
-    printf("Generating edge routine, for the Open Enclave SDK.\n");
+    if (ptapi && files.size() != 1) {
+        fprintf(stderr, "--ptapi requires a single EDL file\n");
+        return 1;
+    }
+    printf("Generating edge routines for %s.\n", ptapi ? "PTAPI" : "Open Enclave");
 
     if (!gen_trusted && !gen_untrusted)
         gen_trusted = gen_untrusted = true;
@@ -276,6 +285,10 @@ int main(int argc, char** argv)
     {
         Parser p(file, searchpaths, defines, warnings, experimental);
         Edl* edl = p.parse();
+        if (ptapi) {
+            emit_ptapi(edl, trusted_dir, untrusted_dir);
+            continue;
+        }
 
         if (gen_trusted)
         {
